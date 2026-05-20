@@ -1,0 +1,705 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>Snake Game PRO 🐍</title>
+
+<style>
+
+*{
+  margin:0;
+  padding:0;
+  box-sizing:border-box;
+}
+
+body{
+  background: radial-gradient(circle,#0f2027,#203a43,#2c5364);
+  color:white;
+  text-align:center;
+  font-family:Arial,sans-serif;
+  overflow:hidden;
+}
+
+h1{
+  margin-top:10px;
+  color:#00ffcc;
+  text-shadow:0 0 10px #00ffcc;
+}
+
+/* PANEL */
+
+.panel{
+  display:flex;
+  justify-content:center;
+  gap:25px;
+  margin-bottom:10px;
+  flex-wrap:wrap;
+}
+
+.card{
+  background:rgba(255,255,255,0.08);
+  padding:10px 20px;
+  border-radius:12px;
+  box-shadow:0 0 10px rgba(0,255,204,0.3);
+}
+
+.card h2{
+  font-size:16px;
+  color:#00ffcc;
+}
+
+.card p{
+  font-size:24px;
+  font-weight:bold;
+}
+
+/* CANVAS */
+
+canvas{
+  background:#000;
+  display:block;
+  margin:15px auto;
+  border:3px solid #00ffcc;
+  border-radius:15px;
+  box-shadow:0 0 30px #00ffcc;
+}
+
+/* BOTON */
+
+button{
+  padding:10px 20px;
+  font-size:16px;
+  cursor:pointer;
+  margin-top:10px;
+  border:none;
+  border-radius:10px;
+  background:#00ffcc;
+  font-weight:bold;
+  transition:0.3s;
+}
+
+button:hover{
+  background:#00ccaa;
+  transform:scale(1.05);
+}
+
+/* MENSAJE */
+
+#mensajeNivel{
+  height:30px;
+  font-size:24px;
+  color:gold;
+  margin-top:5px;
+  text-shadow:0 0 10px gold;
+  animation:parpadeo 1s infinite alternate;
+}
+
+@keyframes parpadeo{
+  from{opacity:0.5;}
+  to{opacity:1;}
+}
+
+.info{
+  margin-top:10px;
+  opacity:0.8;
+}
+
+</style>
+</head>
+
+<body>
+
+<h1>🐍 Snake Arcade PRO</h1>
+
+<div class="panel">
+
+  <div class="card">
+    <h2>PUNTAJE</h2>
+    <p id="score">0</p>
+  </div>
+
+  <div class="card">
+    <h2>NIVEL</h2>
+    <p id="level">1</p>
+  </div>
+
+  <div class="card">
+    <h2>VELOCIDAD</h2>
+    <p id="speed">1x</p>
+  </div>
+
+</div>
+
+<div id="mensajeNivel"></div>
+
+<canvas id="gameCanvas" width="500" height="500"></canvas>
+
+<button onclick="reiniciarJuego()">🔄 Reiniciar</button>
+
+<div class="info">
+Usa las flechas ⬆⬇⬅➡ para jugar
+</div>
+
+<script>
+
+// ============================
+// CONFIGURACION
+// ============================
+
+const canvas = document.getElementById("gameCanvas");
+const ctx = canvas.getContext("2d");
+
+const gridSize = 20;
+const tileCount = canvas.width / gridSize;
+
+// ============================
+// VARIABLES
+// ============================
+
+let snake;
+let direction;
+let food;
+
+let score;
+let nivel;
+
+let velocidad;
+let gameInterval;
+
+let particles = [];
+let obstacles = [];
+
+let paredesInternas = false;
+
+// ============================
+// CONTROLES
+// ============================
+
+document.addEventListener("keydown", cambiarDireccion);
+
+function cambiarDireccion(e){
+
+  if(e.key === "ArrowUp" && direction !== "DOWN")
+    direction = "UP";
+
+  if(e.key === "ArrowDown" && direction !== "UP")
+    direction = "DOWN";
+
+  if(e.key === "ArrowLeft" && direction !== "RIGHT")
+    direction = "LEFT";
+
+  if(e.key === "ArrowRight" && direction !== "LEFT")
+    direction = "RIGHT";
+
+  // Reiniciar con ENTER
+  if(e.key === "Enter"){
+    reiniciarJuego();
+  }
+}
+
+// ============================
+// COMIDA
+// ============================
+
+function generarComida(){
+
+  return{
+    x:Math.floor(Math.random()*tileCount),
+    y:Math.floor(Math.random()*tileCount),
+    pulse:0
+  };
+}
+
+// ============================
+// OBSTACULOS
+// ============================
+
+function generarObstaculos(){
+
+  obstacles = [];
+
+  let cantidad = nivel + 2;
+
+  for(let i=0;i<cantidad;i++){
+
+    obstacles.push({
+      x:Math.floor(Math.random()*tileCount),
+      y:Math.floor(Math.random()*tileCount)
+    });
+  }
+}
+
+// ============================
+// GRID
+// ============================
+
+function dibujarGrid(){
+
+  ctx.strokeStyle = "rgba(255,255,255,0.05)";
+
+  for(let i=0;i<canvas.width;i+=gridSize){
+
+    ctx.beginPath();
+    ctx.moveTo(i,0);
+    ctx.lineTo(i,canvas.height);
+    ctx.stroke();
+  }
+
+  for(let i=0;i<canvas.height;i+=gridSize){
+
+    ctx.beginPath();
+    ctx.moveTo(0,i);
+    ctx.lineTo(canvas.width,i);
+    ctx.stroke();
+  }
+}
+
+// ============================
+// SNAKE
+// ============================
+
+function dibujarSnake(){
+
+  snake.forEach((part,index)=>{
+
+    let gradient = ctx.createLinearGradient(
+      part.x*gridSize,
+      part.y*gridSize,
+      part.x*gridSize+gridSize,
+      part.y*gridSize+gridSize
+    );
+
+    gradient.addColorStop(0,"#00ffcc");
+    gradient.addColorStop(1,"#008866");
+
+    ctx.fillStyle = gradient;
+
+    ctx.shadowColor = "#00ffcc";
+    ctx.shadowBlur = index === 0 ? 20 : 5;
+
+    ctx.beginPath();
+
+    ctx.roundRect(
+      part.x*gridSize+2,
+      part.y*gridSize+2,
+      gridSize-4,
+      gridSize-4,
+      5
+    );
+
+    ctx.fill();
+
+    // ojos
+    if(index === 0){
+
+      ctx.fillStyle = "black";
+
+      ctx.beginPath();
+      ctx.arc(
+        part.x*gridSize+7,
+        part.y*gridSize+8,
+        2,
+        0,
+        Math.PI*2
+      );
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.arc(
+        part.x*gridSize+13,
+        part.y*gridSize+8,
+        2,
+        0,
+        Math.PI*2
+      );
+      ctx.fill();
+    }
+  });
+}
+
+// ============================
+// COMIDA
+// ============================
+
+function dibujarComida(){
+
+  food.pulse += 0.1;
+
+  const size = gridSize/2.5 + Math.sin(food.pulse)*2;
+
+  const x = food.x*gridSize + gridSize/2;
+  const y = food.y*gridSize + gridSize/2;
+
+  ctx.beginPath();
+
+  ctx.arc(x,y,size,0,Math.PI*2);
+
+  ctx.fillStyle = "#ff3355";
+
+  ctx.shadowColor = "#ff3355";
+  ctx.shadowBlur = 20;
+
+  ctx.fill();
+
+  // brillo
+  ctx.beginPath();
+  ctx.arc(x-3,y-3,2,0,Math.PI*2);
+  ctx.fillStyle = "white";
+  ctx.fill();
+}
+
+// ============================
+// OBSTACULOS
+// ============================
+
+function dibujarObstaculos(){
+
+  obstacles.forEach(ob=>{
+
+    ctx.fillStyle = "#ff9900";
+
+    ctx.shadowColor = "#ff9900";
+    ctx.shadowBlur = 10;
+
+    ctx.beginPath();
+
+    ctx.roundRect(
+      ob.x*gridSize+2,
+      ob.y*gridSize+2,
+      gridSize-4,
+      gridSize-4,
+      5
+    );
+
+    ctx.fill();
+  });
+}
+
+// ============================
+// PARTICULAS
+// ============================
+
+function crearParticulas(x,y){
+
+  for(let i=0;i<10;i++){
+
+    particles.push({
+
+      x:x,
+      y:y,
+
+      size:Math.random()*4+1,
+
+      speedX:(Math.random()-0.5)*4,
+      speedY:(Math.random()-0.5)*4,
+
+      life:30
+    });
+  }
+}
+
+function dibujarParticulas(){
+
+  particles.forEach((p,index)=>{
+
+    ctx.fillStyle =
+      "rgba(255,255,255,"+p.life/30+")";
+
+    ctx.beginPath();
+    ctx.arc(p.x,p.y,p.size,0,Math.PI*2);
+    ctx.fill();
+
+    p.x += p.speedX;
+    p.y += p.speedY;
+
+    p.life--;
+
+    if(p.life <= 0){
+      particles.splice(index,1);
+    }
+  });
+}
+
+// ============================
+// DIBUJAR
+// ============================
+
+function dibujar(){
+
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+
+  dibujarGrid();
+
+  dibujarObstaculos();
+
+  dibujarSnake();
+
+  dibujarComida();
+
+  dibujarParticulas();
+}
+
+// ============================
+// MOVIMIENTO
+// ============================
+
+function moverSnake(){
+
+  let head = {...snake[0]};
+
+  if(direction === "UP") head.y--;
+
+  if(direction === "DOWN") head.y++;
+
+  if(direction === "LEFT") head.x--;
+
+  if(direction === "RIGHT") head.x++;
+
+  // COMPLEJIDAD NIVEL 8+
+  if(nivel >= 8){
+
+    if(head.x < 0) head.x = tileCount-1;
+    if(head.y < 0) head.y = tileCount-1;
+    if(head.x >= tileCount) head.x = 0;
+    if(head.y >= tileCount) head.y = 0;
+
+  }else{
+
+    // colision normal
+    if(
+      head.x < 0 ||
+      head.y < 0 ||
+      head.x >= tileCount ||
+      head.y >= tileCount
+    ){
+      finDelJuego();
+      return;
+    }
+  }
+
+  // colision consigo misma
+  for(let part of snake){
+
+    if(part.x === head.x && part.y === head.y){
+
+      finDelJuego();
+      return;
+    }
+  }
+
+  // colision obstaculos
+  for(let ob of obstacles){
+
+    if(ob.x === head.x && ob.y === head.y){
+
+      finDelJuego();
+      return;
+    }
+  }
+
+  snake.unshift(head);
+
+  // comer comida
+  if(head.x === food.x && head.y === food.y){
+
+    score++;
+
+    document.getElementById("score").textContent = score;
+
+    crearParticulas(
+      food.x*gridSize + gridSize/2,
+      food.y*gridSize + gridSize/2
+    );
+
+    food = generarComida();
+
+    // subir nivel
+    if(score % 5 === 0){
+
+      nivel++;
+
+      if(nivel > 10){
+        victoria();
+        return;
+      }
+
+      document.getElementById("level").textContent = nivel;
+
+      mostrarNivel();
+
+      generarObstaculos();
+
+      // aumentar velocidad
+      if(velocidad > 45){
+
+        velocidad -= 8;
+
+        clearInterval(gameInterval);
+
+        gameInterval = setInterval(gameLoop, velocidad);
+      }
+
+      document.getElementById("speed").textContent =
+        (Math.round((140/velocidad)*10)/10)+"x";
+    }
+
+  }else{
+
+    snake.pop();
+  }
+}
+
+// ============================
+// NIVEL
+// ============================
+
+function mostrarNivel(){
+
+  const mensaje =
+    document.getElementById("mensajeNivel");
+
+  let texto = "🔥 NIVEL " + nivel + " 🔥";
+
+  // COMPLEJIDAD
+  if(nivel === 2)
+    texto += " | Más velocidad";
+
+  if(nivel === 3)
+    texto += " | Más obstáculos";
+
+  if(nivel === 4)
+    texto += " | Obstáculos extra";
+
+  if(nivel === 5)
+    texto += " | Snake más rápida";
+
+  if(nivel === 6)
+    texto += " | Super dificultad";
+
+  if(nivel === 7)
+    texto += " | Modo extremo";
+
+  if(nivel === 8)
+    texto += " | Bordes teleport";
+
+  if(nivel === 9)
+    texto += " | Velocidad máxima";
+
+  if(nivel === 10)
+    texto += " | NIVEL FINAL";
+
+  mensaje.textContent = texto;
+
+  setTimeout(()=>{
+    mensaje.textContent = "";
+  },2500);
+}
+
+// ============================
+// LOOP
+// ============================
+
+function gameLoop(){
+
+  moverSnake();
+
+  dibujar();
+}
+
+// ============================
+// GAME OVER
+// ============================
+
+function finDelJuego(){
+
+  clearInterval(gameInterval);
+
+  ctx.fillStyle = "rgba(0,0,0,0.7)";
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+
+  ctx.fillStyle = "white";
+
+  ctx.font = "bold 40px Arial";
+
+  ctx.fillText("💀 GAME OVER",120,200);
+
+  ctx.font = "22px Arial";
+
+  ctx.fillText("Puntaje: "+score,160,260);
+
+  ctx.fillText("Nivel alcanzado: "+nivel,120,300);
+
+  ctx.fillText("ENTER para reiniciar",110,360);
+}
+
+// ============================
+// VICTORIA
+// ============================
+
+function victoria(){
+
+  clearInterval(gameInterval);
+
+  ctx.fillStyle = "rgba(0,0,0,0.7)";
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+
+  ctx.fillStyle = "gold";
+
+  ctx.font = "bold 38px Arial";
+
+  ctx.fillText("🏆 ¡HAS GANADO! 🏆",85,220);
+
+  ctx.font = "24px Arial";
+
+  ctx.fillText("Completaste los 10 niveles",80,280);
+
+  ctx.fillText("Puntaje Final: "+score,140,330);
+}
+
+// ============================
+// REINICIAR
+// ============================
+
+function reiniciarJuego(){
+
+  snake = [{x:10,y:10}];
+
+  direction = "RIGHT";
+
+  food = generarComida();
+
+  score = 0;
+
+  nivel = 1;
+
+  velocidad = 140;
+
+  particles = [];
+
+  obstacles = [];
+
+  generarObstaculos();
+
+  document.getElementById("score").textContent = 0;
+
+  document.getElementById("level").textContent = 1;
+
+  document.getElementById("speed").textContent = "1x";
+
+  clearInterval(gameInterval);
+
+  gameInterval = setInterval(gameLoop,velocidad);
+}
+
+// ============================
+// INICIAR
+// ============================
+
+reiniciarJuego();
+
+</script>
+
+</body>
+</html>
